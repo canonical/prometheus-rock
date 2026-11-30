@@ -34,6 +34,7 @@ parts:
       install -D -m644 documentation/examples/prometheus.yml ${CRAFT_PART_INSTALL}/opt/prometheus/etc/prometheus/prometheus.yml
       install -D -m644 LICENSE ${CRAFT_PART_INSTALL}/opt/prometheus/LICENSE
       install -D -m644 NOTICE ${CRAFT_PART_INSTALL}/opt/prometheus/NOTICE
+      mkdir -p ${CRAFT_PART_INSTALL}/prometheus ${CRAFT_PART_INSTALL}/var/lib/prometheus
     organize:
       opt/prometheus/bin/prometheus: usr/bin/prometheus
       opt/prometheus/bin/promtool: usr/bin/promtool
@@ -42,31 +43,30 @@ parts:
       opt/prometheus/usr/share/prometheus/consoles: usr/share/prometheus/consoles
       opt/prometheus/LICENSE: LICENSE
       opt/prometheus/NOTICE: NOTICE
+    permissions:
+      - {path: etc/prometheus, owner: 584792, group: 584792, mode: "750"}
+      - {path: etc/prometheus/*, owner: 584792, group: 584792}
+      - {path: prometheus, owner: 584792, group: 584792, mode: "750"}
+      - {path: var/lib/prometheus, owner: 584792, group: 584792, mode: "750"}
   ca-certs:
     plugin: nil
     overlay-packages: [ca-certificates]
-  user-setup:
-    plugin: nil
-    after: [prometheus, ca-certs]
-    override-prime: |
-      craftctl default
+    build-environment:
+      - DAEMON_UID: "584792"
+      - DAEMON_GID: "584792"
+    overlay-script: |
       # Shared non-root identity for snaps and rocks:
       # https://discourse.ubuntu.com/t/unifying-user-identity-across-snaps-and-rocks/36469
-      DAEMON_UID=584792
-      DAEMON_GID=584792
-      # Paths the charm writes through Pebble, plus the rock's own default data dir
-      for dir in etc/prometheus usr/local/share/ca-certificates etc/ssl/certs prometheus var/lib/prometheus; do
-        mkdir -p "$dir"
-        chown -R "${DAEMON_UID}:${DAEMON_GID}" "$dir"
-        chmod 750 "$dir"
+      # Paths the charm writes through Pebble (update-ca-certificates)
+      for dir in etc/ssl/certs usr/local/share/ca-certificates; do
+        mkdir -p "${CRAFT_OVERLAY}/${dir}"
+        chown -R "${DAEMON_UID}:${DAEMON_GID}" "${CRAFT_OVERLAY}/${dir}"
+        chmod 750 "${CRAFT_OVERLAY}/${dir}"
       done
   deb-security-manifest:
-    plugin: nil
-    after:
-      - prometheus
-      - ca-certs
-      - user-setup
-    override-prime: |
-      set -x
-      mkdir -p $CRAFT_PRIME/usr/share/rocks/
-      (echo "# os-release" && cat /etc/os-release && echo "# dpkg-query" && dpkg-query --admindir=$CRAFT_PRIME/var/lib/dpkg/ -f '${db:Status-Abbrev},${binary:Package},${Version},${source:Package},${Source:Version}\n' -W) > $CRAFT_PRIME/usr/share/rocks/dpkg.query
+    plugin: make
+    source: https://github.com/canonical/rocks-security-manifest
+    source-type: git
+    source-branch: main
+    after: [prometheus, ca-certs]
+    override-prime: gen_manifest
