@@ -38,4 +38,15 @@ file:
   /usr/bin/prometheus: {exists: true, owner: root, group: root, mode: "0755"}
   /usr/bin/promtool: {exists: true, owner: root, group: root, mode: "0755"}
 process:
-  prometheus: {running: true}
+  prometheus:
+    running: true
+http:
+  config:
+    status: 200
+    url: http://localhost:9090/api/v1/status/config
+  buildinfo:
+    status: 200
+    url: http://localhost:9090/api/v1/status/buildinfo
+  targets:
+    status: 200
+    url: http://localhost:9090/api/v1/targets
