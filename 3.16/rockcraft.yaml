@@ -1,0 +1,72 @@
+name: prometheus
+summary: Prometheus in a rock.
+description: "Prometheus is time-series database for metrics collection and query, driven by either API or a web ui"
+version: "3.16.0"
+base: ubuntu@26.04
+license: Apache-2.0
+run_user: _daemon_
+services:
+  prometheus:
+    command: /bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --web.console.libraries=/usr/share/prometheus/console_libraries --web.console.templates=/usr/share/prometheus/consoles
+    override: replace
+    startup: enabled
+platforms:
+  amd64:
+parts:
+  prometheus:
+    plugin: go
+    source: https://github.com/prometheus/prometheus
+    source-type: git
+    source-tag: "v3.16.0"
+    build-snaps:
+      - go/1.26/candidate
+      - node/24/stable
+    build-packages:
+      - make
+    override-build: |
+      # Since v3.12 upstream's UI build switched from npm to pnpm, which
+      # isn't provisioned by the node snap.
+      npm install -g pnpm
+      # Build Prometheus
+      make build
+      install -D -m755 prometheus ${CRAFT_PART_INSTALL}/opt/prometheus/bin/prometheus
+      install -D -m755 promtool ${CRAFT_PART_INSTALL}/opt/prometheus/bin/promtool
+      install -D -m644 documentation/examples/prometheus.yml ${CRAFT_PART_INSTALL}/opt/prometheus/etc/prometheus/prometheus.yml
+      install -D -m644 LICENSE ${CRAFT_PART_INSTALL}/opt/prometheus/LICENSE
+      install -D -m644 NOTICE ${CRAFT_PART_INSTALL}/opt/prometheus/NOTICE
+      mkdir -p ${CRAFT_PART_INSTALL}/prometheus ${CRAFT_PART_INSTALL}/var/lib/prometheus
+    organize:
+      opt/prometheus/bin/prometheus: usr/bin/prometheus
+      opt/prometheus/bin/promtool: usr/bin/promtool
+      opt/prometheus/etc/prometheus/prometheus.yml: etc/prometheus/prometheus.yml
+      opt/prometheus/usr/share/prometheus/console_libraries: usr/share/prometheus/console_libraries
+      opt/prometheus/usr/share/prometheus/consoles: usr/share/prometheus/consoles
+      opt/prometheus/LICENSE: LICENSE
+      opt/prometheus/NOTICE: NOTICE
+    permissions:
+      - {path: etc/prometheus, owner: 584792, group: 584792, mode: "750"}
+      - {path: etc/prometheus/*, owner: 584792, group: 584792}
+      - {path: prometheus, owner: 584792, group: 584792, mode: "750"}
+      - {path: var/lib/prometheus, owner: 584792, group: 584792, mode: "750"}
+  ca-certs:
+    plugin: nil
+    overlay-packages: [ca-certificates]
+    build-environment:
+      - DAEMON_UID: "584792"
+      - DAEMON_GID: "584792"
+    overlay-script: |
+      # Shared non-root identity for snaps and rocks:
+      # https://discourse.ubuntu.com/t/unifying-user-identity-across-snaps-and-rocks/36469
+      # Paths the charm writes through Pebble (update-ca-certificates)
+      for dir in etc/ssl/certs usr/local/share/ca-certificates; do
+        mkdir -p "${CRAFT_OVERLAY}/${dir}"
+        chown -R "${DAEMON_UID}:${DAEMON_GID}" "${CRAFT_OVERLAY}/${dir}"
+        chmod 750 "${CRAFT_OVERLAY}/${dir}"
+      done
+  deb-security-manifest:
+    plugin: make
+    source: https://github.com/canonical/rocks-security-manifest
+    source-type: git
+    source-branch: main
+    after: [prometheus, ca-certs]
+    override-prime: gen_manifest

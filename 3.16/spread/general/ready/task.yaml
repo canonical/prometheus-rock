@@ -1,0 +1,7 @@
+summary: Run goss tests
+
+# Uses the goss.yaml next to this file rather than the shared top-level one,
+# which also covers the root-run rocks (3.11, 3.14). dgoss copies a single file,
+# so the generic checks are repeated here instead of included.
+execute: |
+  dgoss run rockcraft-test:latest
